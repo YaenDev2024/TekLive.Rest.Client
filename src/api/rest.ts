@@ -306,6 +306,102 @@ export async function getFloors(): Promise<ApiResult<RestFloorResponse[]>> {
   return { status, data: data.data }
 }
 
+// ---------------------------------------------------------------------------
+// Piso 2 · Plano del salón (mesas)
+// ---------------------------------------------------------------------------
+
+/** Estado de una mesa tal como lo pinta la UI del salón. */
+export type RestTableStatus = 'available' | 'occupied' | 'reserved'
+
+/** Forma de la mesa en el plano. */
+export type RestTableShape = 'rectangle' | 'circle' | 'booth' | 'bar'
+
+/**
+ * Mesa con su posición en el plano. Espejo de RestTableResponse del backend.
+ * `hasOpenSession` viene del servidor: si es true la mesa tiene cuenta abierta
+ * y el status reportado ya es `occupied`.
+ */
+export interface RestTable {
+  tableId: number
+  name: string
+  status: RestTableStatus
+  capacity: number
+  type: string | null
+  waiterId: number | null
+  waiterName: string | null
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation: number
+  shape: RestTableShape
+  hasOpenSession: boolean
+  openTotal: number | null
+}
+
+/** Plano completo de un piso. */
+export interface RestFloorLayout {
+  floorId: number
+  name: string
+  description: string | null
+  tables: RestTable[]
+}
+
+/** Una mesa tal como viaja al guardar (tableId null = crear). */
+export interface RestTableLayoutInput {
+  tableId: number | null
+  name: string
+  status: RestTableStatus
+  capacity: number
+  type?: string | null
+  waiterId?: number | null
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation: number
+  shape: RestTableShape
+}
+
+/** GET api/rest/floors/{floorId}/layout — plano del piso con sus mesas. */
+export async function getFloorLayout(floorId: number): Promise<ApiResult<RestFloorLayout>> {
+  const { status, data } = await apiGet<Envelope<RestFloorLayout>>(
+    `/api/rest/floors/${floorId}/layout`,
+  )
+  return { status, data: data.data }
+}
+
+/**
+ * PUT api/rest/floors/{floorId}/layout — guarda la distribución del editor.
+ * Devuelve el plano recargado con los tableId reales: el editor DEBE usar esa
+ * respuesta (si no, seguiría mandando null y duplicaría las mesas).
+ */
+export async function saveFloorLayout(
+  floorId: number,
+  tables: RestTableLayoutInput[],
+  replaceMode = true,
+): Promise<ApiResult<RestFloorLayout>> {
+  const { status, data } = await apiPut<Envelope<RestFloorLayout>>(
+    `/api/rest/floors/${floorId}/layout`,
+    { tables, replaceMode },
+  )
+  return { status, data: data.data }
+}
+
+/** PATCH api/rest/floors/{floorId}/tables/{tableId}/status — ocupar/liberar. */
+export async function updateTableStatus(
+  floorId: number,
+  tableId: number,
+  status: RestTableStatus,
+): Promise<ApiResult<null>> {
+  const { status: code, data } = await apiPatch<Envelope<null>>(
+    `/api/rest/floors/${floorId}/tables/${tableId}/status`,
+    { status },
+  )
+  return { status: code, data: data.data }
+}
+
+
 /** GET api/rest/cash/dollar-rate → tasa | null (200 sin tasa configurada). */
 export async function getDollarRate(): Promise<ApiResult<DollarRate | null>> {
   const { status, data } = await apiGet<Envelope<DollarRate | null>>('/api/rest/cash/dollar-rate')

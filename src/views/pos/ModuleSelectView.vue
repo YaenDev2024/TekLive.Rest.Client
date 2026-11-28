@@ -26,7 +26,7 @@
  * - Flujo card piso (réplica _openModuleForFloor/_openPosForFloor L17-79):
  *   selectFloor → cashStore.fetchCurrent(floorId) → si hay sesión OPEN
  *   navega; si no abre StartCashSessionModal → Iniciar navega / Cancelar no.
- *   Piso 2 (restaurante): ejercita el gate y luego toast informativo.
+ *   Piso 2 (restaurante): ejercita el gate y entra al plano de mesas.
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -45,7 +45,6 @@ import { getCashSummary, getOrders } from '../../api/rest'
 import { useFloorsStore } from '../../stores/floors'
 import { POS_PLANT_ID } from '../../stores/catalog'
 import { useCashStore } from '../../stores/cash'
-import { useToastStore } from '../../stores/toast'
 import StartCashSessionModal from '../../components/pos/StartCashSessionModal.vue'
 import AppSpinner from '../../components/ui/AppSpinner.vue'
 import type { RestFloorResponse } from '../../api/rest'
@@ -53,7 +52,6 @@ import type { RestFloorResponse } from '../../api/rest'
 const router = useRouter()
 const floorsStore = useFloorsStore()
 const cashStore = useCashStore()
-const toast = useToastStore()
 
 // onMounted ya existe: los flags de layout se sincronizan ahí (ver bloque
 // "Carga inicial") — no hay listener de resize (los breakpoints son CSS).
@@ -226,12 +224,12 @@ const cashGateTitle = ref<string | undefined>(undefined)
 
 /** Toast piso 2: la vista de mesas no existe aún (fase próxima). */
 function navigateToRestaurant(): void {
-  toast.info('Sistema de mesas — disponible en una fase próxima')
+  void router.push({ name: 'pos-piso2' })
 }
 
 /**
  * Réplica _openModuleForFloor (L17-42): selecciona el piso y abre el gate
- * de caja (piso 2 igual pasa por el gate antes del toast del modo mesas).
+ * de caja (piso 2 igual pasa por el gate antes de abrir el plano de mesas).
  */
 async function openModuleForFloor(floor: RestFloorResponse): Promise<void> {
   if (navigating.value) return

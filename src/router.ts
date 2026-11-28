@@ -5,6 +5,7 @@ import LoginView from './views/LoginView.vue'
 import ModuleSelectView from './views/pos/ModuleSelectView.vue'
 import PosShellView from './views/pos/PosShellView.vue'
 import PosPiso1View from './views/pos/PosPiso1View.vue'
+import PosPiso2View from './views/pos/PosPiso2View.vue'
 import PendingOrdersView from './views/pos/PendingOrdersView.vue'
 import SettingsView from './views/admin/SettingsView.vue'
 import CashDrawerView from './views/admin/CashDrawerView.vue'
@@ -28,6 +29,7 @@ const AUTH_ROUTES = new Set([
   'ajustes-impresoras',
   'pos',
   'pos-piso1',
+  'pos-piso2',
   'pos-ordenes',
   'pos-ajustes',
   'pos-caja',
@@ -143,6 +145,13 @@ const router = createRouter({
           path: 'piso1',
           name: 'pos-piso1',
           component: PosPiso1View,
+        },
+        {
+          // Piso 2 (modo restaurante) — plano de mesas. Vive fuera del rail
+          // porque no es POS: se entra desde el card de Piso 2.
+          path: 'piso2',
+          name: 'pos-piso2',
+          component: PosPiso2View,
         },
         {
           // Órdenes (index 1) — réplica pending_orders_screen.dart.
