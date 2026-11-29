@@ -18,9 +18,10 @@
  * guardado.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
-  Armchair, CircleAlert, DoorOpen, Loader2, Lock, Pencil, Plus, RefreshCw,
-  Save, Trash2, Users, X, Check,
+  Armchair, ArrowLeft, CircleAlert, DoorOpen, Loader2, Lock, Pencil, Plus,
+  RefreshCw, Save, Trash2, Users, X, Check,
 } from 'lucide-vue-next'
 import {
   getFloorLayout, saveFloorLayout, updateTableStatus,
@@ -37,6 +38,16 @@ const CANVAS_W = 1200
 const CANVAS_H = 700
 
 const toast = useToastStore()
+const router = useRouter()
+
+/** Réplica goBack: canPop ? pop : pushReplacementNamed('/modules'). */
+async function goBack(): Promise<void> {
+  if (window.history.state?.back != null) {
+    await router.back()
+    return
+  }
+  await router.replace({ name: 'modules' })
+}
 
 const layout = ref<RestFloorLayout | null>(null)
 const tables = ref<RestTable[]>([])
@@ -266,6 +277,15 @@ onBeforeUnmount(() => {
   <div class="p2">
     <header class="p2-bar">
       <div class="p2-bar__left">
+        <button
+          type="button"
+          class="p2-icon-btn"
+          title="Regresar"
+          aria-label="Regresar"
+          @click="goBack"
+        >
+          <ArrowLeft :size="19" aria-hidden="true" />
+        </button>
         <span class="p2-bar__icon"><DoorOpen :size="22" /></span>
         <div>
           <h1 class="p2-bar__title">{{ layout?.name || 'Piso 2' }}</h1>
@@ -475,7 +495,11 @@ onBeforeUnmount(() => {
 .p2 {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  /* Vista standalone (el legacy la abre como pantalla propia, no dentro del
+     shell del POS): necesita altura de viewport por si sola. 100dvh con
+     fallback 100vh para el WebView viejo del APK. */
+  height: 100vh;
+  height: 100dvh;
   min-height: 0;
   background: var(--bg);
   color: var(--text);
@@ -495,6 +519,26 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+/* Mismo patrón que .ad-icon-btn (hub de Administración): círculo de 44px. */
+.p2-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.p2-icon-btn:hover {
+  color: var(--text);
+  border-color: var(--text-2);
 }
 .p2-bar__icon {
   display: grid;

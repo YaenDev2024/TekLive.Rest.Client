@@ -132,6 +132,14 @@ const router = createRouter({
       component: () => import('./views/admin/PrintersView.vue'),
     },
     {
+      // Piso 2 (modo restaurante) — plano de mesas. STANDALONE, sin rail ni
+      // bottom nav: el legacy lo abre con Navigator.pushNamed('/floor-piso2'),
+      // una pantalla propia con su AppBar, no como hijo del shell del POS.
+      path: '/pos/piso2',
+      name: 'pos-piso2',
+      component: PosPiso2View,
+    },
+    {
       // Shell del POS (réplica desktop_home_layout): rail 80px + RouterView.
       // El rail es PERSISTENTE entre las 4 vistas (el carrito vive en Pinia
       // y NO se pierde al navegar, igual que el NavigationProvider Flutter).
@@ -145,13 +153,6 @@ const router = createRouter({
           path: 'piso1',
           name: 'pos-piso1',
           component: PosPiso1View,
-        },
-        {
-          // Piso 2 (modo restaurante) — plano de mesas. Vive fuera del rail
-          // porque no es POS: se entra desde el card de Piso 2.
-          path: 'piso2',
-          name: 'pos-piso2',
-          component: PosPiso2View,
         },
         {
           // Órdenes (index 1) — réplica pending_orders_screen.dart.
