@@ -401,6 +401,115 @@ export async function updateTableStatus(
   return { status: code, data: data.data }
 }
 
+// ---------------------------------------------------------------------------
+// Piso 2 · Cuentas por mesa (réplica TableAccountsPanel del legacy)
+// ---------------------------------------------------------------------------
+
+/** Línea de producto dentro de una cuenta (AccountItem del legacy). */
+export interface RestTableAccountLine {
+  id: string
+  productId: number
+  productName: string
+  quantity: number
+  unitPrice: number
+  selectedOptions: string[]
+  notes: string | null
+  /** pending | preparing | ready | served */
+  status: string
+  /** pending | synced — si ya viajó a rest.orders */
+  orderSyncStatus: string
+  totalPrice: number
+}
+
+/** Una cuenta de la mesa (TableAccount del legacy). */
+export interface RestTableAccountItem {
+  id: string
+  tableId: number
+  name: string
+  linkedOrderId: number | null
+  personCount: number[]
+  items: RestTableAccountLine[]
+  /** active | paid | closed */
+  status: string
+  /** Pre-cuenta solicitada por el mesero. */
+  requested: boolean
+  totalAmount: number | null
+  createdAt: string | null
+  closedAt: string | null
+  /** Total recalculado en el servidor: NUNCA usar totalAmount del blob. */
+  calculatedTotal: number
+}
+
+/** GET api/rest/tables/{tableId}/accounts — cuentas de la mesa. */
+export interface RestTableAccounts {
+  tableId: number
+  tableName: string
+  hasOpenSession: boolean
+  sessionId: number | null
+  sessionStatus: string | null
+  customerName: string | null
+  personCount: number | null
+  accounts: RestTableAccountItem[]
+  accountsParseError: string | null
+  updatedAt: string | null
+}
+
+export async function getTableAccounts(
+  tableId: number,
+): Promise<ApiResult<RestTableAccounts>> {
+  const { status, data } = await apiGet<Envelope<RestTableAccounts>>(
+    `/api/rest/tables/${tableId}/accounts`,
+  )
+  return { status, data: data.data }
+}
+
+/** PUT api/rest/tables/{tableId}/accounts — guarda el estado completo. */
+export async function saveTableAccounts(
+  tableId: number,
+  accounts: RestTableAccountItem[],
+): Promise<ApiResult<null>> {
+  const { status, data } = await apiPut<Envelope<null>>(
+    `/api/rest/tables/${tableId}/accounts`,
+    { accounts },
+  )
+  return { status, data: data.data }
+}
+
+/**
+ * POST api/rest/tables/{tableId}/accounts/open — abre la mesa.
+ * 409 si ya está ocupada (otro mesero ganó la carrera).
+ */
+export async function openTable(
+  tableId: number,
+  body: { customerName: string; personCount: number; accountSplit: number; accountNames?: string[] },
+): Promise<ApiResult<RestTableAccounts>> {
+  const { status, data } = await apiPost<Envelope<RestTableAccounts>>(
+    `/api/rest/tables/${tableId}/accounts/open`,
+    body,
+  )
+  return { status, data: data.data }
+}
+
+/** POST .../accounts/request — marca la pre-cuenta como solicitada. */
+export async function requestTableAccounts(
+  tableId: number,
+  accountIds: string[] = [],
+): Promise<ApiResult<null>> {
+  const { status, data } = await apiPost<Envelope<null>>(
+    `/api/rest/tables/${tableId}/accounts/request`,
+    { accountIds },
+  )
+  return { status, data: data.data }
+}
+
+/** DELETE .../accounts/session — cierra la mesa y limpia sus cuentas. */
+export async function closeTableSession(tableId: number): Promise<ApiResult<null>> {
+  const { status, data } = await apiDelete<Envelope<null>>(
+    `/api/rest/tables/${tableId}/accounts/session`,
+  )
+  return { status, data: data.data }
+}
+
 
 /** GET api/rest/cash/dollar-rate → tasa | null (200 sin tasa configurada). */
 export async function getDollarRate(): Promise<ApiResult<DollarRate | null>> {

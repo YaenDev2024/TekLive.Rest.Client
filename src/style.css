@@ -341,6 +341,25 @@ html.vk-open .pos-body--phone .op-footer {
   padding: 10px 16px 12px;
 }
 
+/* Piso 2: los modales del salón (abrir mesa / stepper de producto) tienen el
+   foco en un input del cuerpo, así que con el teclado virtual abierto el CTA
+   del footer quedaba debajo del teclado. Mismo criterio que AppModal: subir el
+   card y recortar su alto para que el footer siga visible y clicable. */
+html.vk-open .p2open,
+html.vk-open .p2opt {
+  align-items: flex-start;
+  padding-top: 8px;
+}
+
+html.vk-open .p2open__card,
+html.vk-open .p2opt__card {
+  max-height: calc(100vh - 320px);
+}
+
+html.vk-open .p2menu__sheet {
+  max-height: calc(100vh - 320px);
+}
+
 /* Scroll suave del body de modal al enfocar inputs (CTA visible) */
 .app-modal__body {
   scroll-behavior: smooth;

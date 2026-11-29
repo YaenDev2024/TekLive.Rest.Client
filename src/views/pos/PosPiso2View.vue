@@ -20,15 +20,21 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  Armchair, ArrowLeft, CircleAlert, DoorOpen, Loader2, Lock, Pencil, Plus,
-  RefreshCw, Save, Trash2, Users, X, Check,
+  Armchair, ArrowLeft, CircleAlert, DoorOpen, Loader2, Pencil, Plus,
+  Receipt, RefreshCw, Save, Trash2, Users, X,
 } from 'lucide-vue-next'
 import {
-  getFloorLayout, saveFloorLayout, updateTableStatus,
-  type RestFloorLayout, type RestTable, type RestTableLayoutInput,
-  type RestTableStatus,
+  getFloorLayout, getTableAccounts, saveFloorLayout, saveTableAccounts,
+  updateTableStatus,
+  type RestFloorLayout, type RestTable, type RestTableAccounts,
+  type RestTableLayoutInput, type RestTableStatus,
 } from '../../api/rest'
 import { useToastStore } from '../../stores/toast'
+import { useKeyboardStore } from '../../stores/keyboard'
+import { session } from '../../services/auth'
+import Piso2AccountsPanel from '../../components/pos/Piso2AccountsPanel.vue'
+import Piso2OpenTableModal from '../../components/pos/Piso2OpenTableModal.vue'
+import Piso2ProductMenu from '../../components/pos/Piso2ProductMenu.vue'
 
 /** Piso 2 = modo restaurante (mismo hardcode que isRestaurantFloor del store). */
 const FLOOR_ID = 2
@@ -39,6 +45,7 @@ const CANVAS_H = 700
 
 const toast = useToastStore()
 const router = useRouter()
+const keyboard = useKeyboardStore()
 
 /** Réplica goBack: canPop ? pop : pushReplacementNamed('/modules'). */
 async function goBack(): Promise<void> {
@@ -60,6 +67,22 @@ const selectedId = ref<number | null>(null)
 /** Copia de trabajo del editor: se descarta al cancelar sin guardar. */
 const draft = ref<RestTable[]>([])
 let draftSeq = -1
+
+// --- Piso 2 · cuentas por mesa ---------------------------------------------
+
+/** Mesa cuya cuenta está abierta en el panel (null = panel cerrado). */
+const openTableId = ref<number | null>(null)
+const openAccounts = ref<RestTableAccounts | null>(null)
+const accountsLoading = ref(false)
+
+/** Mesa que se está abriendo en el wizard. */
+const openingTable = ref<RestTable | null>(null)
+
+/** Menú de productos abierto sobre la cuenta activa. */
+const productMenuFor = ref<RestTableAccounts | null>(null)
+
+/** Solo un admin puede editar una cuenta con pre-cuenta ya solicitada. */
+const isAdmin = computed(() => session.role === 'RestAdmin' || session.role === 'SuperAdmin')
 
 // En edición las mesas viven en el borrador: si se busca solo en `tables` el
 // panel nunca resuelve la mesa seleccionada y queda en "Selecciona una mesa".
@@ -239,6 +262,128 @@ async function onTableClick(table: RestTable): Promise<void> {
     return
   }
   selectedId.value = table.tableId
+
+  // Mesa ocupada → se abre su panel de cuentas (el legacy hace lo mismo:
+  // _showTableActions carga las cuentas y muestra el panel).
+  if (table.hasOpenSession || table.status === 'occupied') {
+    await loadTableAccounts(table.tableId)
+    return
+  }
+
+  // Mesa libre → wizard de apertura, no panel de cuentas.
+  openTableId.value = null
+  openAccounts.value = null
+}
+
+/** Trae las cuentas de la mesa y abre el panel. */
+async function loadTableAccounts(tableId: number): Promise<void> {
+  accountsLoading.value = true
+  try {
+    const { status, data } = await getTableAccounts(tableId)
+    if (status === 404) {
+      toast.error('La mesa ya no existe.')
+      openTableId.value = null
+      openAccounts.value = null
+      return
+    }
+    openAccounts.value = data
+    openTableId.value = tableId
+  } catch (e) {
+    toast.error(messageOf(e, 'No se pudieron cargar las cuentas.'))
+  } finally {
+    accountsLoading.value = false
+  }
+}
+
+/** Recarga el panel y el plano tras cualquier cambio de cuenta. */
+async function refreshAfterAccountsChange(): Promise<void> {
+  await loadLayout()
+  if (openTableId.value != null) await loadTableAccounts(openTableId.value)
+}
+
+function startOpeningTable(table: RestTable): void {
+  openingTable.value = table
+}
+
+async function onTableOpened(): Promise<void> {
+  const table = openingTable.value
+  openingTable.value = null
+  // El wizard escribe en inputs: al cerrarse hay que soltar el teclado virtual
+  // de desktop o queda flotando sobre el footer del panel de cuentas.
+  keyboard.hide()
+  keyboard.release()
+  if (!table) return
+  await loadLayout()
+  await loadTableAccounts(table.tableId)
+}
+
+/** Agrega una línea a la cuenta activa y persiste el estado completo. */
+async function onProductAdded(line: {
+  productId: number
+  productName: string
+  quantity: number
+  unitPrice: number
+  selectedOptions: string[]
+  notes: string | null
+}): Promise<void> {
+  const data = openAccounts.value
+  if (!data) return
+
+  // La cuenta activa la decide el panel; se replica la misma regla (la primera
+  // si no hay ninguna marcada) para no depender de un id que ya no exista.
+  const target = data.accounts.find((a) => a.status !== 'closed') ?? data.accounts[0]
+  if (!target) {
+    toast.error('La mesa no tiene cuentas abiertas.')
+    return
+  }
+
+  const next = data.accounts.map((a) =>
+    a.id !== target.id
+      ? a
+      : {
+          ...a,
+          items: [
+            ...a.items,
+            {
+              id: randomId(),
+              productId: line.productId,
+              productName: line.productName,
+              quantity: line.quantity,
+              unitPrice: line.unitPrice,
+              selectedOptions: line.selectedOptions,
+              notes: line.notes,
+              status: 'pending',
+              orderSyncStatus: 'pending',
+              totalPrice: line.quantity * line.unitPrice,
+            },
+          ],
+        },
+  )
+
+  try {
+    await saveTableAccounts(data.tableId, next)
+    await refreshAfterAccountsChange()
+  } catch (e) {
+    toast.error(messageOf(e, 'No se pudo agregar el producto.'))
+  }
+}
+
+/** Id local de 32 hex (mismo formato que el legacy). */
+function randomId(): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function openProductMenu(): void {
+  if (openAccounts.value) productMenuFor.value = openAccounts.value
+}
+
+/** Cerrar el menú de productos suelta el teclado virtual (tiene buscador). */
+function closeProductMenu(): void {
+  productMenuFor.value = null
+  keyboard.hide()
+  keyboard.release()
 }
 
 async function setStatus(table: RestTable, status: RestTableStatus): Promise<void> {
@@ -399,7 +544,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <aside class="p2-panel">
+      <aside v-if="!openAccounts" class="p2-panel">
         <template v-if="editing && selected">
           <h2 class="p2-panel__title">Mesa seleccionada</h2>
           <label class="p2-field">
@@ -450,21 +595,24 @@ onBeforeUnmount(() => {
             </div>
           </dl>
           <div class="p2-panel__buttons">
+            <!-- Mesa libre: el flujo real es abrirla (wizard), no marcarla. -->
             <button
-              v-if="selected.status !== 'occupied'"
+              v-if="selected.status !== 'occupied' && !selected.hasOpenSession"
               class="p2-btn p2-btn--primary"
               type="button"
-              @click="setStatus(selected, 'occupied')"
+              :disabled="accountsLoading"
+              @click="startOpeningTable(selected)"
             >
-              <Lock :size="16" /> Ocupar
+              <DoorOpen :size="16" /> Abrir mesa
             </button>
             <button
               v-else
               class="p2-btn"
               type="button"
-              @click="setStatus(selected, 'available')"
+              :disabled="accountsLoading"
+              @click="loadTableAccounts(selected.tableId)"
             >
-              <Check :size="16" /> Liberar
+              <Receipt :size="16" /> Ver cuenta
             </button>
             <button
               v-if="selected.status === 'available'"
@@ -482,12 +630,36 @@ onBeforeUnmount(() => {
             <Armchair :size="30" />
             <p>Selecciona una mesa</p>
             <p class="p2-hint__sub">
-              Toca una mesa del plano para ver su cuenta y cambiar su estado.
+              Toca una mesa libre para abrirla, o una ocupada para ver su cuenta.
             </p>
           </div>
         </template>
       </aside>
+
+      <!-- Cuentas de la mesa abierta (reemplaza el panel de detalle). -->
+      <Piso2AccountsPanel
+        v-if="openAccounts"
+        :data="openAccounts"
+        :is-admin="isAdmin"
+        @refresh="refreshAfterAccountsChange"
+        @close="openAccounts = null; openTableId = null; selectedId = null"
+        @add-products="openProductMenu"
+      />
     </div>
+
+    <Piso2OpenTableModal
+      v-if="openingTable"
+      :table="openingTable"
+      @close="openingTable = null"
+      @opened="onTableOpened"
+    />
+
+    <Piso2ProductMenu
+      v-if="productMenuFor"
+      :table-name="productMenuFor.tableName"
+      @close="closeProductMenu"
+      @add="onProductAdded"
+    />
   </div>
 </template>
 
